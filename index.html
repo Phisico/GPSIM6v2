@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPSI - Teste Prático de Programação</title>
+    
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/theme/dracula.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.12/mode/python/python.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --panel-bg: #161b22;
+            --accent-color: #00ff66;
+            --danger-color: #ff3333;
+            --text-color: #c9d1d9;
+            --border-color: #30363d;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 0;
+            overflow-x: hidden;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 17, 23, 0.95);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            z-index: 9999;
+        }
+
+        .overlay-card {
+            background: var(--panel-bg);
+            padding: 40px; border-radius: 8px;
+            border: 1px solid var(--accent-color);
+            box-shadow: 0 0 20px rgba(0, 255, 102, 0.2);
+            text-align: center; max-width: 400px; width: 90%;
+        }
+
+        #blur-overlay {
+            background: rgba(255, 51, 51, 0.95);
+            display: none;
+        }
+        #blur-overlay .overlay-card {
+            border-color: var(--danger-color);
+            box-shadow: 0 0 20px rgba(255, 51, 51, 0.4);
+        }
+
+        input[type="text"], input[type="password"] {
+            width: 100%; padding: 12px; margin: 10px 0;
+            background: #21262d; border: 1px solid var(--border-color);
+            border-radius: 6px; color: #fff; box-sizing: border-box;
+        }
+        input:focus { outline: none; border-color: var(--accent-color); }
+
+        button {
+            background: transparent; color: var(--accent-color);
+            border: 1px solid var(--accent-color);
+            padding: 12px 24px; font-weight: bold; cursor: pointer;
+            border-radius: 6px; transition: 0.2s;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        button:hover {
+            background: var(--accent-color); color: #000;
+            box-shadow: 0 0 10px rgba(0, 255, 102, 0.4);
+        }
+
+        .container { max-width: 1200px; margin: 20px auto; padding: 20px; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 20px; margin-bottom: 20px;
+        }
+
+        .workspace {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 20px; height: calc(100vh - 200px); min-height: 550px;
+        }
+
+        .panel {
+            background: var(--panel-bg); border: 1px solid var(--border-color);
+            border-radius: 8px; display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        .panel-header {
+            background: #1f242c; padding: 10px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: bold; display: flex; justify-content: space-between; align-items: center;
+        }
+
+        #enunciado-content {
+            padding: 20px; overflow-y: auto; flex-grow: 1;
+            display: none; background: #161b22; line-height: 1.6;
+        }
+
+        .code-area { flex-grow: 1; display: flex; flex-direction: column; }
+
+        .CodeMirror { flex-grow: 1; height: 100% !important; font-size: 14px; }
+
+        .terminal-container {
+            background: #05070a;
+            flex-grow: 1;
+            padding: 10px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .action-bar {
+            padding: 10px 20px; background: #1f242c;
+            border-top: 1px solid var(--border-color);
+            display: flex; justify-content: space-between;
+        }
+
+        .btn-submit { border-color: #58a6ff; color: #58a6ff; }
+        .btn-submit:hover {
+            background: #58a6ff; color: #000;
+            box-shadow: 0 0 10px rgba(88, 166, 255, 0.4);
+        }
+
+        ul, ol { padding-left: 20px; }
+        li { margin-bottom: 5px; }
+        code { background: #282c34; padding: 2px 6px; border-radius: 4px; color: #e06c75; font-family: monospace; }
+        
+        #loading-badge {
+            background: #21262d; color: #e1e4e8; padding: 4px 8px; 
+            border-radius: 4px; font-size: 12px; border: 1px solid var(--border-color);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="login-overlay" class="overlay">
+        <div class="overlay-card">
+            <h2>💻 GPSI - Módulo 6</h2>
+            <p style="color: #8b949e;">Introduza os seus dados para iniciar o teste.</p>
+            <input type="text" id="student-name" placeholder="Nome Completo do Aluno" required>
+            <input type="password" id="test-password" placeholder="Palavra-passe do Teste">
+            <p id="login-error" style="color: var(--danger-color); display:none; font-size: 14px;">Aviso: Nome ou Password incorretos!</p>
+            <button onclick="unlockTest()">Iniciar Teste</button>
+        </div>
+    </div>
+
+    <div id="blur-overlay" class="overlay">
+        <div class="overlay-card">
+            <h2 style="color: #fff;">⚠️ TESTE BLOQUEADO</h2>
+            <p style="text-align: justify;">A página perdeu o foco detetando uma possível saída. Chame o Professor para desbloquear.</p>
+            <input type="password" id="focus-password" placeholder="Password do Professor">
+            <p id="blur-error" style="color: yellow; display:none; font-size: 14px;">Password incorreta.</p>
+            <button onclick="unlockFocus()" style="color: #fff; border-color: #fff;">Desbloquear</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <header>
+            <div>
+                <h1 style="margin: 0; color: #fff; font-size: 1.5em;">Exame Prático: Python Dinâmico</h1>
+                <small style="color: #8b949e;">Módulo 6: Estruturas Complexas e Coleções</small>
+            </div>
+            <div id="loading-badge">⚙️ A carregar motor de execução...</div>
+            <div class="student-info" id="display-student-name">Aluno: Aguardando Login</div>
+        </header>
+
+        <div class="workspace">
+            <div style="display: flex; flex-direction: column; gap: 20px;">
+                <div class="panel" style="flex-grow: 0;">
+                    <div class="panel-header">
+                        <span>📝 Enunciado do Problema</span>
+                        <button onclick="toggleEnunciado()" id="btn-enunciado-toggle" style="padding: 5px 10px; font-size: 12px;">Mostrar</button>
+                    </div>
+                    <div id="enunciado-content">
+                        <strong>Problema – Auditoria de Cibersegurança: Detecão de ID de Intrusão</strong>
+                        <p>Como Técnicos de Gestão de Sistemas Informáticos, a vossa equipa foi chamada para analisar uma falha de segurança num servidor. Um atacante ativou um script nocivo associado a um <strong>ID de Processo Oculto (PID)</strong> específico entre 1 e 50.</p>
+                        <p>Deves criar um simulador de varrimento de memória em Python que:</p>
+                        <ul>
+                            <li>Gera o ID do atacante aleatoriamente entre 1 e 50: <code>numero_inteiro = random.randint(1, 50)</code></li>
+                            <li>O auditor (utilizador) tenta localizar o ID consecutivamente através de inputs na consola.</li>
+                            <li>Guarda todos os IDs testados/introduzidos numa lista chamada: <code>tentativas = []</code></li>
+                            <li><strong>A cada ID testado incorretamente:</strong>
+                                <ul>
+                                    <li>Indica na consola se o ID procurado está <strong>"ACIMA"</strong> ou <strong>"ABAIXO"</strong> do palpite inserido.</li>
+                                    <li>Adiciona o ID testado à lista de tentativas.</li>
+                                </ul>
+                            </li>
+                            <li><strong>Quando encontrar o ID exato do atacante (isolar a ameaça):</strong>
+                                <ul>
+                                    <li>Mostra o número total de tentativas/varrimentos realizados.</li>
+                                    <li>Mostra a lista completa de IDs que foram testados.</li>
+                                    <li>Mostra a <em>melhor tentativa</em> (o ID que ficou mais perto do número correto antes do sucesso).</li>
+                                </ul>
+                            </li>
+                        </ul>
+                        <strong>⚡ Requisitos Técnicos Obrigatórios:</strong>
+                        <ol>
+                            <li>Garantir que a lista final de estatísticas apresenta apenas **valores únicos** (remover automaticamente números repetidos).</li>
+                            <li>Validar rigorosamente o input do utilizador. Se for introduzido um ID fora do intervalo, o programa deve rejeitar, avisar o utilizador e pedir novo número sem contabilizar como tentativa válida.</li>
+                            <li>Implementar um detetor de proximidade: se o palpite do utilizador estiver a uma **distância igual ou inferior a 5 valores** do ID correto, deve surgir um alerta na consola: <code>"ALERTA: Atividade detetada! Rasto de calor muito próximo do ID do invasor!"</code></li>
+                        </ol>
+                        <strong>Objetivos de Avaliação:</strong> Listas dinâmicas, estruturas de repetição, condicionais encadeadas, remoção de duplicados e filtragem de limites numéricos.
+                    </div>
+                </div>
+
+                <div class="panel" style="flex-grow: 1;">
+                    <div class="panel-header">💻 Consola de Execução Linux</div>
+                    <div class="terminal-container" id="terminal"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">✒️ Editor de Código Python</div>
+                <div class="code-area">
+                    <textarea id="python-editor">import random
+
+# Desenvolve o teu while e lógica de inputs abaixo:
+</textarea>
+                </div>
+                <div class="action-bar">
+                    <button id="run-btn" onclick="runPythonCode()" style="border-color: #888; color: #888;" disabled>▶ Aguardando Motor</button>
+                    <button onclick="submitTest()" class="btn-submit">📤 Entregar Teste</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <form id="google-form" action="https://docs.google.com/forms/d/e/1FAIpQLSdlkzy8ThUISVOpvA-USwjDyX0WcfzFxjbaHlgFVobgsn6IuA/formResponse" method="POST" target="hidden_iframe" style="display: none;">
+        <input type="hidden" name="entry.1736859903" id="form-student-name">
+        <input type="hidden" name="entry.694197159" id="form-student-code">
+    </form>
+    <iframe name="hidden_iframe" id="hidden_iframe" style="display:none;" onload="if(submitted) { alert('Teste enviado com sucesso ao Professor!'); window.location.reload(); }"></iframe>
+
+    <script>
+        let isTestUnlocked = false;
+        let submitted = false;
+        let pyodide = null;
+        let term = null;
+        let currentResolve = null;
+        let currentInputLine = "";
+
+        // Inicializar terminal virtual estável
+        function initTerminal() {
+            term = new Terminal({
+                cursorBlink: true,
+                theme: { background: '#05070a', foreground: '#00ff66', cursor: '#00ff66' },
+                fontSize: 14,
+                fontFamily: 'Courier New, Courier, monospace'
+            });
+            term.open(document.getElementById('terminal'));
+            term.writeln("Terminal Inicializado. Carregue em 'Executar Código'...");
+            
+            term.onData(data => {
+                if (!currentResolve) return;
+                
+                if (data === "\r") { // Enter
+                    term.write("\r\n");
+                    let resolve = currentResolve;
+                    let val = currentInputLine;
+                    currentInputLine = "";
+                    currentResolve = null;
+                    resolve(val);
+                } else if (data === "\x7f") { // Backspace
+                    if (currentInputLine.length > 0) {
+                        currentInputLine = currentInputLine.slice(0, -1);
+                        term.write("\b \b");
+                    }
+                } else {
+                    currentInputLine += data;
+                    term.write(data);
+                }
+            });
+        }
+
+        // Configuração estável do Pyodide
+        async function initPython() {
+            initTerminal();
+            try {
+                pyodide = await loadPyodide();
+                
+                // Redireciona o stdout para o Xterm
+                pyodide.setStdout({
+                    batched: (text) => { term.writeln(text); }
+                });
+
+                // Criar ponte JS para recolha assíncrona de dados
+                window.jsInputBridge = function(promptText) {
+                    term.write(promptText);
+                    return new Promise((resolve) => {
+                        currentInputLine = "";
+                        currentResolve = resolve;
+                    });
+                };
+
+                // Atualizar interface de prontidão
+                document.getElementById("loading-badge").style.backgroundColor = "var(--accent-color)";
+                document.getElementById("loading-badge").style.color = "#000";
+                document.getElementById("loading-badge").innerText = "✔ Compilador Ativo";
+                
+                const rBtn = document.getElementById("run-btn");
+                rBtn.disabled = false;
+                rBtn.style.borderColor = "var(--accent-color)";
+                rBtn.style.color = "var(--accent-color)";
+            } catch (err) {
+                term.writeln("Erro catastrófico no motor: " + err);
+            }
+        }
+
+        // Função de Limpeza e Formatação de Erros para o Aluno
+        function handleCleanError(errMessage) {
+            let rawLines = errMessage.split('\n');
+            let cleanStackTrace = [];
+            let inStudentCode = false;
+            let finalErrorLine = "";
+
+            for (let i = 0; i < rawLines.length; i++) {
+                let line = rawLines[i];
+                
+                // Identifica onde começa o erro dentro do código embutido do aluno
+                if (line.includes('File "<string>"') || line.includes('File "<exec>"') || line.includes('__student_main')) {
+                    inStudentCode = true;
+                    // Extrai e corrige dinamicamente o número da linha (remove as 7 linhas que injetamos no topo)
+                    let match = line.match(/line (\d+)/);
+                    if (match) {
+                        let realLineNum = parseInt(match) - 7;
+                        line = line.replace(/line \d+/, "linha " + realLineNum).replace(/File ".*?", /, "");
+                    }
+                }
+                
+                if (inStudentCode) {
+                    if (line.trim().startsWith('import ') || line.trim().includes('asyncio')) {
+                        continue; // Oculta as chamadas de infraestrutura interna do interpretador
+                    }
+                    cleanStackTrace.push(line);
+                }
+                
+                // Captura a descrição final do erro (ex: SyntaxError, ValueError, TypeError)
+                if (line.match(/^[A-Za-z]+Error:/) || line.match(/^[A-Za-z]+Exception:/)) {
+                    finalErrorLine = line;
+                }
+            }
+
+            term.writeln("\r\n\x1b[31m⚠️  ERRO DE EXECUÇÃO DETETADO:\x1b[0m");
+            
+            if (cleanStackTrace.length > 0) {
+                // Filtra as referências à função interna invisível do wrapper
+                let filterStack = cleanStackTrace.filter(l => !l.includes('__student_main') && !l.includes('ensure_future'));
+                filterStack.forEach(l => term.writeln("\x1b[33m" + l + "\x1b[0m"));
+            } else if (finalErrorLine) {
+                term.writeln("\x1b[31m" + finalErrorLine + "\x1b[0m");
+            } else {
+                // Fallback de segurança se falhar o mapeamento das regex
+                term.writeln("\x1b[31m" + rawLines[rawLines.length - 2] + "\x1b[0m");
+            }
+        }
+
+        // Executar o Script corrigindo os inputs estruturalmente em runtime
+        async function runPythonCode() {
+            term.clear();
+            currentResolve = null;
+            currentInputLine = "";
+            
+            let rawCode = editor.getValue();
+            
+            term.writeln("\x1b[33m--- A iniciar execução do script ---\x1b[0m\r\n");
+            
+            // Compilador Inteligente Javascript: Transforma os "input(" em "await jsInputBridge("
+            let processedCode = rawCode.replace(/input\s*\((.*?)\)/g, 'await js.jsInputBridge($1)');
+
+            // Envolve o script completo numa corrotina assíncrona invisível (Adiciona exatamente 7 linhas de offset)
+            let runnablePayload = `import builtins
+import js
+import traceback
+
+async def __student_main():
+    try:
+${processedCode.split('\n').map(line => '        ' + line).join('\n')}
+    except Exception as ex:
+        js.handleCleanError(traceback.format_exc())
+
+import asyncio
+asyncio.ensure_future(__student_main())`;
+
+            try {
+                // Tenta compilar e correr
+                let result = await pyodide.runPythonAsync(runnablePayload);
+            } catch (err) {
+                // Captura erros de compilação/sintaxe antes do runtime
+                handleCleanError(err.toString());
+            }
+        }
+
+        const editor = CodeMirror.fromTextArea(document.getElementById("python-editor"), {
+            mode: "python",
+            theme: "dracula",
+            lineNumbers: true,
+            indentUnit: 4,
+            tabSize: 4,
+            lineWrapping: true
+        });
+
+        function unlockTest() {
+            const name = document.getElementById("student-name").value.trim();
+            const pass = document.getElementById("test-password").value;
+
+            if (name !== "" && pass === "testem6") {
+                document.getElementById("login-overlay").style.display = "none";
+                document.getElementById("display-student-name").innerText = "Aluno: " + name;
+                isTestUnlocked = true;
+                setupFocusSecurity();
+            } else {
+                document.getElementById("login-error").style.display = "block";
+            }
+        }
+
+        function setupFocusSecurity() {
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden' && isTestUnlocked && !submitted) {
+                    document.getElementById("blur-overlay").style.display = "flex";
+                }
+            });
+        }
+
+        function unlockFocus() {
+            const pass = document.getElementById("focus-password").value;
+            if (pass === "laranjas1") {
+                document.getElementById("blur-overlay").style.display = "none";
+                document.getElementById("focus-password").value = "";
+                document.getElementById("blur-error").style.display = "none";
+            } else {
+                document.getElementById("blur-error").style.display = "block";
+            }
+        }
+
+        function toggleEnunciado() {
+            const content = document.getElementById("enunciado-content");
+            const btn = document.getElementById("btn-enunciado-toggle");
+            if (content.style.display === "none" || content.style.display === "") {
+                content.style.display = "block";
+                btn.innerText = "Ocultar";
+            } else {
+                content.style.display = "none";
+                btn.innerText = "Mostrar";
+            }
+        }
+
+        function submitTest() {
+            const confirmation = confirm("Pretendes entregar o teste? Não conseguirás alterar mais nada.");
+            if (!confirmation) return;
+
+            const studentName = document.getElementById("student-name").value.trim();
+            const studentCode = editor.getValue();
+
+            document.getElementById("form-student-name").value = studentName;
+            document.getElementById("form-student-code").value = studentCode;
+
+            submitted = true;
+            document.getElementById("google-form").submit();
+        }
+
+        window.addEventListener('DOMContentLoaded', initPython);
+    </script>
+</body>
+</html>
